@@ -145,4 +145,17 @@ interface ApiService {
     ): BudgetResponse
     @DELETE("budgets/{id}")
     suspend fun deleteBudget(@Path("id") id: String): Response<Unit>
+
+    // --- Questions: Вопрос дня ---
+    @GET("questions/today")
+    suspend fun getTodayQuestion(): DailyQuestion
+
+    @POST("questions/{id}/answer")
+    suspend fun submitQuestionAnswer(
+        @Path("id") id: String,
+        @Body request: SubmitAnswerRequest
+    ): DailyQuestion
+
+    @GET("questions/archive")
+    suspend fun getQuestionArchive(): List<DailyQuestion>
 }

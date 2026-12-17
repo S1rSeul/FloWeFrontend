@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,18 +21,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.abobaproject.ui.components.QuestionWidget
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
-    expenseViewModel: ExpenseViewModel = androidx.lifecycle.viewmodel.compose.viewModel(),
+    expenseViewModel: ExpenseViewModel = viewModel(),
+    questionsViewModel: QuestionsViewModel = viewModel(),
+    onAnswerQuestionClick: (String) -> Unit = {},
+    onQuestionRevealClick: (String) -> Unit = {},
+    onQuestionArchiveClick: () -> Unit = {},
     onLogoutClick: () -> Unit,
     onBackClick: () -> Unit = {}
 ) {
+    val todayQuestion = questionsViewModel.todayQuestion
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Сводка расходов") },
+                title = { Text("Главная FloWe") },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
@@ -49,26 +56,25 @@ fun MainScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            QuestionWidget(
+                question = todayQuestion,
+                onAnswerClick = {
+                    todayQuestion?.let { onAnswerQuestionClick(it.id) }
+                },
+                onViewAnswersClick = {
+                    todayQuestion?.let { onQuestionRevealClick(it.id) }
+                },
+                onArchiveClick = onQuestionArchiveClick
+            )
+
             ExpenseSummaryWidget(expenseViewModel = expenseViewModel)
 
             Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Главный экран FloWe",
-                style = MaterialTheme.typography.headlineLarge
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Вы успешно вошли в совместное пространство!",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
 
             OutlinedButton(
                 onClick = onBackClick,
@@ -76,8 +82,6 @@ fun MainScreen(
             ) {
                 Text("Вернуться к задачам")
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onLogoutClick,

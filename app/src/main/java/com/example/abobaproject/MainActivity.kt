@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
                 val sharedExpenseViewModel: ExpenseViewModel = viewModel()
                 val sharedSavingsViewModel: SavingsViewModel = viewModel()
                 val sharedBudgetViewModel: BudgetViewModel = viewModel()
+                val sharedQuestionsViewModel: QuestionsViewModel = viewModel()
 
                 NavHost(
                     navController = navController,
@@ -234,11 +235,21 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // 9. Главный экран (Сводка расходов M-02)
+                    // 9. Главный экран (Сводка расходов M-02 + Вопрос дня)
                     composable(Screen.Main.route) {
                         val spaceViewModel: SpaceViewModel = viewModel()
                         MainScreen(
                             expenseViewModel = sharedExpenseViewModel,
+                            questionsViewModel = sharedQuestionsViewModel,
+                            onAnswerQuestionClick = { questionId ->
+                                navController.navigate(Screen.AnswerInput.createRoute(questionId))
+                            },
+                            onQuestionRevealClick = { questionId ->
+                                navController.navigate(Screen.QuestionReveal.createRoute(questionId))
+                            },
+                            onQuestionArchiveClick = {
+                                navController.navigate(Screen.QuestionArchive.route)
+                            },
                             onLogoutClick = {
                                 spaceViewModel.logout {
                                     navController.navigate(Screen.Auth.route) {
@@ -369,6 +380,64 @@ class MainActivity : ComponentActivity() {
                     composable(Screen.Budgets.route) {
                         BudgetListScreen(
                             budgetViewModel = sharedBudgetViewModel,
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
+                    // 19. Ввод ответа на вопрос дня
+                    composable(
+                        route = Screen.AnswerInput.route,
+                        arguments = listOf(navArgument("questionId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val questionId = backStackEntry.arguments?.getString("questionId") ?: ""
+                        AnswerInputScreen(
+                            questionId = questionId,
+                            questionsViewModel = sharedQuestionsViewModel,
+                            onAnswerSubmitted = {
+                                navController.navigate(Screen.QuestionReveal.createRoute(questionId)) {
+                                    popUpTo(Screen.AnswerInput.route) { inclusive = true }
+                                }
+                            },
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
+                    // 20. Раскрытие ответов / Ожидание партнера
+                    composable(
+                        route = Screen.QuestionReveal.route,
+                        arguments = listOf(navArgument("questionId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val questionId = backStackEntry.arguments?.getString("questionId") ?: ""
+                        QuestionRevealScreen(
+                            questionId = questionId,
+                            questionsViewModel = sharedQuestionsViewModel,
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
+                    // 21. Архив вопросов
+                    composable(Screen.QuestionArchive.route) {
+                        QuestionArchiveScreen(
+                            questionsViewModel = sharedQuestionsViewModel,
+                            onQuestionClick = { questionId ->
+                                navController.navigate(Screen.QuestionDetail.createRoute(questionId))
+                            },
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    }
+
+                    // 22. Детали вопроса из истории
+                    composable(
+                        route = Screen.QuestionDetail.route,
+                        arguments = listOf(navArgument("questionId") { type = NavType.StringType })
+                    ) { backStackEntry ->
+                        val questionId = backStackEntry.arguments?.getString("questionId") ?: ""
+                        QuestionDetailScreen(
+                            questionId = questionId,
+                            questionsViewModel = sharedQuestionsViewModel,
+                            onAnswerClick = { qId ->
+                                navController.navigate(Screen.AnswerInput.createRoute(qId))
+                            },
                             onBackClick = { navController.popBackStack() }
                         )
                     }

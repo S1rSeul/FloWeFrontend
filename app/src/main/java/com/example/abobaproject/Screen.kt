@@ -32,4 +32,15 @@ sealed class Screen(val route: String) {
     object CreateExpense : Screen("create_expense_screen")
     object ExpenseHistory : Screen("expense_history_screen")
     object Budgets : Screen("budgets_screen")
+
+    object AnswerInput : Screen("answer_input_screen/{questionId}") {
+        fun createRoute(questionId: String) = "answer_input_screen/$questionId"
+    }
+    object QuestionReveal : Screen("question_reveal_screen/{questionId}") {
+        fun createRoute(questionId: String) = "question_reveal_screen/$questionId"
+    }
+    object QuestionArchive : Screen("question_archive_screen")
+    object QuestionDetail : Screen("question_detail_screen/{questionId}") {
+        fun createRoute(questionId: String) = "question_detail_screen/$questionId"
+    }
 }
