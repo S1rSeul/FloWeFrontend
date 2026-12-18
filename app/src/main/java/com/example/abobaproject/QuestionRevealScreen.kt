@@ -1,6 +1,7 @@
 package com.example.abobaproject
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,32 +43,39 @@ fun QuestionRevealScreen(
     questionId: String,
     questionsViewModel: QuestionsViewModel,
     onBackClick: () -> Unit,
+    onAnswerClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val question = questionsViewModel.getQuestionById(questionId)
 
     if (question == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("Вопрос не найден")
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onBackClick) { Text("Назад") }
+        if (questionsViewModel.isLoading) {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier = modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Вопрос не найден")
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(onClick = onBackClick) { Text("Назад") }
+            }
         }
         return
     }
 
     val isRevealed = question.status == QuestionStatus.REVEALED
 
-    // Автоматический polling ответа партнёра каждые 2 секунды
-    LaunchedEffect(question.status) {
-        if (question.status == QuestionStatus.WAITING_PARTNER) {
+    val today = questionsViewModel.todayQuestion
+    val isToday = today != null && (today.id == question.id || today.questionId == question.id)
+
+    LaunchedEffect(question.status, isToday) {
+        if (isToday && question.status == QuestionStatus.WAITING_PARTNER) {
             while (true) {
-                questionsViewModel.refreshQuestions()
+                questionsViewModel.refreshTodayQuestion()
                 delay(2000L)
             }
         }
@@ -137,7 +146,7 @@ fun QuestionRevealScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = question.myAnswer ?: "Вы ещё не ответили",
+                        text = question.myAnswer ?: "Ответов пока нет — вы ещё не ответили",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
@@ -184,6 +193,15 @@ fun QuestionRevealScreen(
                             .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (question.status == QuestionStatus.NOT_ANSWERED && isToday) {
+                            Button(
+                                onClick = { onAnswerClick(question.id) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Ответить на вопрос")
+                            }
+                        }
+
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,

@@ -8,10 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.abobaproject.data.model.CreateEventRequestDto
+import com.example.abobaproject.data.model.AnswerQuestionRequestDto
 import com.example.abobaproject.data.model.DailyQuestion
+import com.example.abobaproject.data.model.DailyQuestionResponseDto
 import com.example.abobaproject.data.model.QuestionStatus
-import com.example.abobaproject.data.model.SubmitAnswerRequest
+import com.example.abobaproject.data.model.toDomain
 import com.example.abobaproject.data.remote.NetworkModule
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -26,125 +27,193 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
     private val _archiveQuestions = mutableStateListOf<DailyQuestion>()
     val archiveQuestions: List<DailyQuestion> get() = _archiveQuestions
 
+    var isLoading by mutableStateOf(false)
+        private set
+    var isHistoryLoading by mutableStateOf(false)
+        private set
+    var hasMoreHistory by mutableStateOf(false)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+        private set
+
+    private var historyPageIndex = 0
+    private var todayQuestionLocalDate: String? = null
+
     init {
-        val todayStr = LocalDate.now().toString()
-        val yesterdayStr = LocalDate.now().minusDays(1).toString()
-        val twoDaysAgoStr = LocalDate.now().minusDays(2).toString()
-
-        todayQuestion = DailyQuestion(
-            id = "q_today",
-            date = todayStr,
-            questionText = "Какое твоё самое любимое совместное воспоминание за последний год?",
-            status = QuestionStatus.NOT_ANSWERED
-        )
-
-        _archiveQuestions.addAll(
-            listOf(
-                DailyQuestion(
-                    id = "q_yesterday",
-                    date = yesterdayStr,
-                    questionText = "Какой идеальный вечер вы бы хотели провести вдвоем?",
-                    myAnswer = "Поход в тихий уютный ресторан и прогулка по вечернему парку.",
-                    partnerAnswer = "Пицца, горячий чай и совместный просмотр хорошего фильма дома.",
-                    status = QuestionStatus.REVEALED
-                ),
-                DailyQuestion(
-                    id = "q_prev",
-                    date = twoDaysAgoStr,
-                    questionText = "Какая моя черта характера вызывает у тебя самую искреннюю улыбку?",
-                    myAnswer = "Твоя невероятная забота и умение поддержать в любой момент.",
-                    partnerAnswer = "Твоё чувство юмора и то, как ты смешно радуешься мелочам!",
-                    status = QuestionStatus.REVEALED
-                )
-            )
-        )
-        refreshQuestions()
+        refreshTodayQuestion()
     }
 
-    fun refreshQuestions() {
+    /** Загрузка только вопроса дня с защитой от «прыгающего» вопроса при баге бэкенда */
+    fun refreshTodayQuestion() {
         viewModelScope.launch {
-            // 1. Попытка запроса к прямому эндпоинту бэкенда
+            isLoading = true
+            errorMessage = null
             try {
-                val remoteToday = api.getTodayQuestion()
-                todayQuestion = remoteToday
+                val dto = api.getTodayQuestion()
+                applyTodayDto(dto)
             } catch (e: Exception) {
-                Log.d("QuestionsViewModel", "Прямой эндпоинт вопросов недоступен, синхронизируем через серверный слой пары")
-            }
-
-            // 2. Синхронизация ответов пары через бэкенд (PostgreSQL)
-            try {
-                val calendarItems = api.getCalendar("2026-01-01T00:00:00Z", "2026-12-31T23:59:59Z")
-                val currentQ = todayQuestion
-                if (currentQ != null) {
-                    val qTitle = "QA:${currentQ.id}"
-                    val myItem = calendarItems.find { it.title == qTitle && it.isMyPersonal }
-                    val partnerItem = calendarItems.find { it.title == qTitle && it.isPartnerPersonal }
-
-                    val myAns = myItem?.description ?: currentQ.myAnswer
-                    val partnerAns = partnerItem?.description ?: currentQ.partnerAnswer
-
-                    val newStatus = when {
-                        !myAns.isNull_or_blank() && !partnerAns.isNull_or_blank() -> QuestionStatus.REVEALED
-                        !myAns.isNull_or_blank() -> QuestionStatus.WAITING_PARTNER
-                        else -> QuestionStatus.NOT_ANSWERED
-                    }
-
-                    todayQuestion = currentQ.copy(
-                        myAnswer = myAns,
-                        partnerAnswer = partnerAns,
-                        status = newStatus
-                    )
-                }
-            } catch (e: Exception) {
-                Log.e("QuestionsViewModel", "Ошибка синхронизации с сервером", e)
+                Log.e("QuestionsViewModel", "getTodayQuestion: ${e.message}", e)
+                errorMessage = "Не удалось загрузить вопрос дня"
+            } finally {
+                isLoading = false
             }
         }
     }
 
-    fun submitAnswer(questionId: String, answerText: String, onSuccess: () -> Unit = {}) {
-        if (answerText.isBlank()) return
-        val trimmedAnswer = answerText.trim()
-
+    private fun applyTodayDto(dto: DailyQuestionResponseDto) {
+        val incoming = dto.toDomain()
+        val currentDate = LocalDate.now().toString()
         val current = todayQuestion
-        if (current != null && current.id == questionId) {
-            val newStatus = if (!current.partnerAnswer.isNull_or_blank()) QuestionStatus.REVEALED else QuestionStatus.WAITING_PARTNER
-            todayQuestion = current.copy(
-                myAnswer = trimmedAnswer,
-                status = newStatus
-            )
+
+        if (current != null && todayQuestionLocalDate == currentDate) {
+            val sameQuestion = current.id == incoming.id ||
+                    (current.questionId != null && current.questionId == incoming.questionId) ||
+                    current.questionText == incoming.questionText
+
+            if (sameQuestion) {
+                todayQuestion = mergeAnswers(current, incoming)
+            } else {
+                Log.w(
+                    "QuestionsViewModel",
+                    "Бэкенд вернул другой вопрос дня в те же сутки: old='${current.questionText}', new='${incoming.questionText}'. Игнорируем до смены даты."
+                )
+            }
+            return
         }
+
+        todayQuestion = incoming
+        todayQuestionLocalDate = currentDate
+    }
+
+    private fun mergeAnswers(base: DailyQuestion, incoming: DailyQuestion): DailyQuestion {
+        val my = incoming.myAnswer ?: base.myAnswer
+        val partner = incoming.partnerAnswer ?: base.partnerAnswer
+        val partnerAnswered = partner != null || incoming.status == QuestionStatus.REVEALED
+
+        val status = when {
+            !my.isNullOrBlank() && partnerAnswered -> QuestionStatus.REVEALED
+            !my.isNullOrBlank() -> QuestionStatus.WAITING_PARTNER
+            else -> QuestionStatus.NOT_ANSWERED
+        }
+        val safePartner = if (status == QuestionStatus.REVEALED) partner else null
+
+        return base.copy(
+            myAnswer = my,
+            partnerAnswer = safePartner,
+            status = status
+        )
+    }
+
+    /** История вопросов — не трогает todayQuestion */
+    fun refreshHistory() {
+        viewModelScope.launch {
+            isHistoryLoading = true
+            errorMessage = null
+            try {
+                val page = api.getQuestionHistory(page = 0, size = PAGE_SIZE)
+                _archiveQuestions.clear()
+                _archiveQuestions.addAll(page.items.map { it.toDomain() }.distinctBy { it.id })
+                historyPageIndex = 0
+                hasMoreHistory = page.hasNext
+            } catch (e: Exception) {
+                Log.e("QuestionsViewModel", "getQuestionHistory: ${e.message}", e)
+                errorMessage = "Не удалось загрузить архив вопросов"
+            } finally {
+                isHistoryLoading = false
+            }
+        }
+    }
+
+    fun loadMoreHistory() {
+        if (isHistoryLoading || !hasMoreHistory) return
+        viewModelScope.launch {
+            isHistoryLoading = true
+            try {
+                val nextPage = historyPageIndex + 1
+                val page = api.getQuestionHistory(page = nextPage, size = PAGE_SIZE)
+                val existingIds = _archiveQuestions.map { it.id }.toMutableSet()
+                todayQuestion?.id?.let { existingIds.add(it) }
+                val newItems = page.items.map { it.toDomain() }.filter { existingIds.add(it.id) }
+                _archiveQuestions.addAll(newItems)
+                historyPageIndex = nextPage
+                hasMoreHistory = page.hasNext
+            } catch (e: Exception) {
+                Log.e("QuestionsViewModel", "loadMoreHistory: ${e.message}", e)
+                errorMessage = "Не удалось загрузить ещё вопросы"
+            } finally {
+                isHistoryLoading = false
+            }
+        }
+    }
+
+    fun submitAnswer(
+        questionId: String,
+        answerText: String,
+        onSuccess: () -> Unit = {},
+        onError: (String) -> Unit = {}
+    ) {
+        if (answerText.isBlank()) return
+        val trimmed = answerText.trim()
+        val current = todayQuestion
+
+        if (current == null || !current.matchesId(questionId)) {
+            onError("Ответить можно только на актуальный вопрос дня")
+            return
+        }
+
+        val optimisticStatus = if (current.partnerAnswer != null || current.status == QuestionStatus.REVEALED) {
+            QuestionStatus.REVEALED
+        } else {
+            QuestionStatus.WAITING_PARTNER
+        }
+        val optimistic = current.copy(myAnswer = trimmed, status = optimisticStatus)
+        todayQuestion = optimistic
         onSuccess()
 
         viewModelScope.launch {
-            // 1. Пытаемся вызвать прямой метод API
             try {
-                val response = api.submitQuestionAnswer(questionId, SubmitAnswerRequest(trimmedAnswer))
-                todayQuestion = response
-            } catch (e: Exception) {
-                Log.d("QuestionsViewModel", "Прямой ответ не отправлен, сохраняем в распределенный слой пары на бэкенде")
-            }
+                val response = api.answerTodayQuestion(AnswerQuestionRequestDto(trimmed))
+                val updated = response.toDomain()
 
-            // 2. Сохраняем ответ на бэкенде в общих данных пары в PostgreSQL
-            try {
-                api.createEvent(
-                    CreateEventRequestDto(
-                        title = "QA:$questionId",
-                        description = trimmedAnswer,
-                        startsAt = "2026-12-17T00:00:00Z",
-                        isShared = true
+                // Сохраняем стабильный локальный id/текст, даже если бэкенд вернул другой id
+                val sameQuestion = updated.id == optimistic.id || updated.questionText == optimistic.questionText
+                todayQuestion = if (sameQuestion) {
+                    optimistic.copy(
+                        myAnswer = updated.myAnswer ?: trimmed,
+                        partnerAnswer = if (updated.status == QuestionStatus.REVEALED) updated.partnerAnswer else optimistic.partnerAnswer,
+                        status = when {
+                            !(updated.myAnswer ?: trimmed).isNullOrBlank() &&
+                                    (updated.partnerAnswer != null || updated.status == QuestionStatus.REVEALED) -> QuestionStatus.REVEALED
+                            else -> QuestionStatus.WAITING_PARTNER
+                        }
                     )
-                )
-                refreshQuestions()
+                } else {
+                    Log.w("QuestionsViewModel", "POST answer вернул другой id=${updated.id}, оставляем локальный optimistic")
+                    optimistic
+                }
             } catch (e: Exception) {
-                Log.e("QuestionsViewModel", "Ошибка сохранения ответа на бэкенде", e)
+                Log.e("QuestionsViewModel", "answerTodayQuestion: ${e.message}", e)
+                todayQuestion = current
+                errorMessage = "Не удалось отправить ответ. Попробуйте ещё раз."
+                onError(errorMessage ?: "Ошибка отправки")
             }
         }
     }
 
     fun getQuestionById(id: String): DailyQuestion? {
-        if (todayQuestion?.id == id) return todayQuestion
-        return _archiveQuestions.find { it.id == id }
+        todayQuestion?.let { if (it.matchesId(id)) return it }
+        return _archiveQuestions.find { it.matchesId(id) }
+    }
+
+    private fun DailyQuestion.matchesId(otherId: String): Boolean {
+        return id == otherId || (questionId != null && questionId == otherId)
+    }
+
+    fun clearError() {
+        errorMessage = null
+    }
+
+    companion object {
+        private const val PAGE_SIZE = 20
     }
 }
-
-private fun String?.isNull_or_blank(): Boolean = this == null || this.isBlank()

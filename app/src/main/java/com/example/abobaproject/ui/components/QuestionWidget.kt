@@ -89,6 +89,12 @@ fun QuestionWidget(
 
                 when (question.status) {
                     QuestionStatus.NOT_ANSWERED -> {
+                        Text(
+                            text = "Ответов пока нет — ответь первым(ой)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = onAnswerClick,
                             modifier = Modifier.fillMaxWidth(),

@@ -10,8 +10,10 @@ import java.util.concurrent.TimeUnit
 
 object NetworkModule {
 
-    // Прямой IPv4 адрес компьютера (192.168.31.40) для работы при активном VPN/Hyper-V
-    private const val BASE_URL = "http://192.168.31.40:8080/api/v1/"
+    // Для эмулятора: 10.0.2.2 = localhost хост-машины.
+    // Для реального устройства по USB можно использовать localhost + `adb reverse tcp:8080 tcp:8080`,
+    // либо LAN-IP хоста (например http://192.168.31.40:8080/).
+    private const val BASE_URL = "http://localhost:8080/api/v1/"
 
     @Volatile
     private var apiService: ApiService? = null

@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -46,19 +48,23 @@ fun AnswerInputScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val question = remember(questionId) { questionsViewModel.getQuestionById(questionId) }
+    val question = questionsViewModel.getQuestionById(questionId)
 
     if (question == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("Вопрос не найден")
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onBackClick) { Text("Назад") }
+        if (questionsViewModel.isLoading) {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier = modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Вопрос не найден")
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(onClick = onBackClick) { Text("Назад") }
+            }
         }
         return
     }
@@ -146,20 +152,35 @@ fun AnswerInputScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            var submitError by remember { mutableStateOf<String?>(null) }
+
             Button(
                 onClick = {
                     if (answerText.isBlank()) {
                         isError = true
                     } else {
-                        questionsViewModel.submitAnswer(questionId, answerText) {
-                            onAnswerSubmitted()
-                        }
+                        submitError = null
+                        questionsViewModel.submitAnswer(
+                            questionId = questionId,
+                            answerText = answerText,
+                            onSuccess = { onAnswerSubmitted() },
+                            onError = { msg -> submitError = msg }
+                        )
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Отправить ответ")
             }
+
+            submitError?.let { err ->
+                Text(
+                    text = err,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
         }
     }
 }

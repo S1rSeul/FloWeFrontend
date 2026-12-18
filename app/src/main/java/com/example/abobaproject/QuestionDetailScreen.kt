@@ -1,6 +1,7 @@
 package com.example.abobaproject
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,16 +16,22 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,24 +52,31 @@ fun QuestionDetailScreen(
     val question = questionsViewModel.getQuestionById(questionId)
 
     if (question == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text("Вопрос не найден")
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onBackClick) { Text("Назад") }
+        if (questionsViewModel.isLoading) {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier = modifier.fillMaxSize().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Вопрос не найден")
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(onClick = onBackClick) { Text("Назад") }
+            }
         }
         return
     }
 
-    LaunchedEffect(question.status) {
-        if (question.status == QuestionStatus.WAITING_PARTNER) {
+    val today = questionsViewModel.todayQuestion
+    val isToday = today != null && (today.id == question.id || today.questionId == question.id)
+
+    LaunchedEffect(question.status, isToday) {
+        if (isToday && question.status == QuestionStatus.WAITING_PARTNER) {
             while (true) {
-                questionsViewModel.refreshQuestions()
+                questionsViewModel.refreshTodayQuestion()
                 delay(2000L)
             }
         }
@@ -121,17 +135,60 @@ fun QuestionDetailScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Вы еще не ответили на этот вопрос",
-                            style = MaterialTheme.typography.bodyLarge,
+                            text = "Ответов пока нет",
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = { onAnswerClick(question.id) }) {
-                            Text("Ответить прямо сейчас")
+
+                        if (isToday) {
+                            Text(
+                                text = "Напишите свой ответ — партнёр увидит его только после того, как ответит сам(а).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+
+                            var answerText by remember(question.id) { mutableStateOf("") }
+                            var isError by remember { mutableStateOf(false) }
+
+                            OutlinedTextField(
+                                value = answerText,
+                                onValueChange = {
+                                    answerText = it
+                                    if (it.isNotBlank()) isError = false
+                                },
+                                label = { Text("Ваш ответ *") },
+                                placeholder = { Text("Напишите искренний и подробный ответ...") },
+                                minLines = 4,
+                                maxLines = 8,
+                                isError = isError,
+                                supportingText = if (isError) {
+                                    { Text("Ответ не может быть пустым") }
+                                } else null,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Button(
+                                onClick = {
+                                    if (answerText.isBlank()) {
+                                        isError = true
+                                    } else {
+                                        questionsViewModel.submitAnswer(question.id, answerText)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Отправить ответ")
+                            }
+                        } else {
+                            Text(
+                                text = "Ответить можно только на актуальный вопрос дня.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.outline
+                            )
                         }
                     }
                 }

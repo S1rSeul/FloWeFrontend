@@ -14,6 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
@@ -28,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,9 +60,12 @@ fun QuestionArchiveScreen(
 ) {
     var selectedFilter by remember { mutableStateOf(ArchiveFilter.ALL) }
 
-    val allQuestions = remember(questionsViewModel.todayQuestion, questionsViewModel.archiveQuestions.size) {
-        listOfNotNull(questionsViewModel.todayQuestion) + questionsViewModel.archiveQuestions
+    LaunchedEffect(Unit) {
+        questionsViewModel.refreshHistory()
     }
+
+    val allQuestions = (listOfNotNull(questionsViewModel.todayQuestion) +
+            questionsViewModel.archiveQuestions).distinctBy { it.id }
 
     val filteredQuestions = when (selectedFilter) {
         ArchiveFilter.ALL -> allQuestions
@@ -100,7 +107,14 @@ fun QuestionArchiveScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (filteredQuestions.isEmpty()) {
+            if (questionsViewModel.isLoading && allQuestions.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (filteredQuestions.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -125,6 +139,27 @@ fun QuestionArchiveScreen(
                             onClick = { onQuestionClick(question.id) }
                         )
                     }
+
+                    if (questionsViewModel.hasMoreHistory) {
+                        item(key = "load_more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (questionsViewModel.isArchiveLoading) {
+                                    CircularProgressIndicator()
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { questionsViewModel.loadMoreHistory() }
+                                    ) {
+                                        Text("Загрузить ещё")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -139,7 +174,11 @@ fun ArchiveQuestionCard(
     val (statusLabel, statusBg, statusTextColor) = when (question.status) {
         QuestionStatus.REVEALED -> Triple("Раскрыто 🎉", Color(0xFFE8F5E9), Color(0xFF2E7D32))
         QuestionStatus.WAITING_PARTNER -> Triple("Ожидание ⏳", Color(0xFFFFF3E0), Color(0xFFE65100))
-        QuestionStatus.NOT_ANSWERED -> Triple("Не отвечено", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+        QuestionStatus.NOT_ANSWERED -> Triple(
+            "Не отвечено",
+            MaterialTheme.colorScheme.surface,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 
     Card(
@@ -180,6 +219,84 @@ fun ArchiveQuestionCard(
                 text = question.questionText,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            ArchiveAnswersBlock(question)
+        }
+    }
+}
+
+@Composable
+private fun ArchiveAnswersBlock(question: DailyQuestion) {
+    val my = question.myAnswer?.takeIf { it.isNotBlank() }
+    val partner = question.partnerAnswer?.takeIf { it.isNotBlank() }
+
+    if (my == null && partner == null) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Text(
+                text = "Ответов пока нет",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (my != null) {
+            ArchiveAnswerLine(
+                label = "Наш ответ",
+                text = my,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+        if (partner != null) {
+            ArchiveAnswerLine(
+                label = "Ответ партнёра",
+                text = partner,
+                container = Color(0xFFE8F5E9),
+                contentColor = Color(0xFF1B5E20)
+            )
+        } else if (my != null) {
+            Text(
+                text = "Партнёр пока не ответил ⏳",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+        }
+    }
+}
+
+@Composable
+private fun ArchiveAnswerLine(
+    label: String,
+    text: String,
+    container: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = container,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor.copy(alpha = 0.75f)
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = contentColor
             )
         }
     }

@@ -148,14 +148,16 @@ interface ApiService {
 
     // --- Questions: Вопрос дня ---
     @GET("questions/today")
-    suspend fun getTodayQuestion(): DailyQuestion
+    suspend fun getTodayQuestion(): DailyQuestionResponseDto
 
-    @POST("questions/{id}/answer")
-    suspend fun submitQuestionAnswer(
-        @Path("id") id: String,
-        @Body request: SubmitAnswerRequest
-    ): DailyQuestion
+    @POST("questions/today/answer")
+    suspend fun answerTodayQuestion(
+        @Body request: AnswerQuestionRequestDto
+    ): DailyQuestionResponseDto
 
-    @GET("questions/archive")
-    suspend fun getQuestionArchive(): List<DailyQuestion>
+    @GET("questions/history")
+    suspend fun getQuestionHistory(
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 20
+    ): QuestionHistoryPageResponse
 }
