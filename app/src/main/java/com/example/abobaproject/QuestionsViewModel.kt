@@ -168,14 +168,12 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val optimistic = current.copy(myAnswer = trimmed, status = optimisticStatus)
         todayQuestion = optimistic
-        onSuccess()
 
         viewModelScope.launch {
             try {
                 val response = api.answerTodayQuestion(AnswerQuestionRequestDto(trimmed))
                 val updated = response.toDomain()
 
-                // Сохраняем стабильный локальный id/текст, даже если бэкенд вернул другой id
                 val sameQuestion = updated.id == optimistic.id || updated.questionText == optimistic.questionText
                 todayQuestion = if (sameQuestion) {
                     optimistic.copy(
@@ -188,14 +186,23 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     )
                 } else {
-                    Log.w("QuestionsViewModel", "POST answer вернул другой id=${updated.id}, оставляем локальный optimistic")
+                    Log.w("QuestionsViewModel", "POST answer вернул другой вопрос: id=${updated.id}, оставляем локальный ответ")
                     optimistic
                 }
+
+                errorMessage = null
+                onSuccess()
+
             } catch (e: Exception) {
                 Log.e("QuestionsViewModel", "answerTodayQuestion: ${e.message}", e)
-                todayQuestion = current
-                errorMessage = "Не удалось отправить ответ. Попробуйте ещё раз."
-                onError(errorMessage ?: "Ошибка отправки")
+                if (e is retrofit2.HttpException) {
+                    val body = e.response()?.errorBody()?.string()
+                    Log.e("QuestionsViewModel", "HTTP ${e.code()} body=$body", e)
+                }
+                todayQuestion = current // откат
+                val msg = "Не удалось отправить ответ: ${e.message ?: "ошибка сети"}"
+                errorMessage = msg
+                onError(msg)
             }
         }
     }
@@ -210,6 +217,15 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun clearError() {
+        errorMessage = null
+    }
+
+    fun reset() {
+        todayQuestion = null
+        todayQuestionLocalDate = null
+        _archiveQuestions.clear()
+        historyPageIndex = 0
+        hasMoreHistory = false
         errorMessage = null
     }
 

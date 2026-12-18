@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate(Screen.QrScanner.route)
                             },
                             onLogoutClick = {
+                                sharedQuestionsViewModel.reset()
                                 spaceViewModel.logout {
                                     navController.navigate(Screen.Auth.route) {
                                         popUpTo(0) { inclusive = true }
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onLogoutClick = {
+                                sharedQuestionsViewModel.reset()
                                 spaceViewModel.logout {
                                     navController.navigate(Screen.Auth.route) { popUpTo(0) { inclusive = true } }
                                 }
@@ -193,6 +195,7 @@ class MainActivity : ComponentActivity() {
                             onCreateTaskClick = { navController.navigate(Screen.CreateTask.route) },
                             onTaskClick = { taskId -> navController.navigate(Screen.TaskDetail.createRoute(taskId)) },
                             onLogoutClick = {
+                                sharedQuestionsViewModel.reset()
                                 spaceViewModel.logout {
                                     navController.navigate(Screen.Auth.route) {
                                         popUpTo(0) { inclusive = true }
@@ -238,6 +241,11 @@ class MainActivity : ComponentActivity() {
                     // 9. Главный экран (Сводка расходов M-02 + Вопрос дня)
                     composable(Screen.Main.route) {
                         val spaceViewModel: SpaceViewModel = viewModel()
+
+                        LaunchedEffect(Unit) {
+                            sharedQuestionsViewModel.refreshTodayQuestion()
+                        }
+
                         MainScreen(
                             expenseViewModel = sharedExpenseViewModel,
                             questionsViewModel = sharedQuestionsViewModel,
@@ -411,7 +419,10 @@ class MainActivity : ComponentActivity() {
                         QuestionRevealScreen(
                             questionId = questionId,
                             questionsViewModel = sharedQuestionsViewModel,
-                            onBackClick = { navController.popBackStack() }
+                            onBackClick = { navController.popBackStack() },
+                            onAnswerClick = { qId ->
+                                navController.navigate(Screen.AnswerInput.createRoute(qId))
+                            }
                         )
                     }
 

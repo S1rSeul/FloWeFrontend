@@ -148,7 +148,7 @@ fun QuestionArchiveScreen(
                                     .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (questionsViewModel.isArchiveLoading) {
+                                if (questionsViewModel.isHistoryLoading) {
                                     CircularProgressIndicator()
                                 } else {
                                     OutlinedButton(
