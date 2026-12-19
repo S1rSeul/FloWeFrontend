@@ -20,11 +20,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.abobaproject.ui.components.QuestionWidget
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,6 +40,14 @@ fun MainScreen(
     onBackClick: () -> Unit = {}
 ) {
     val todayQuestion = questionsViewModel.todayQuestion
+
+    // === Polling: обновляем вопрос дня каждые 5 секунд, пока экран открыт ===
+    LaunchedEffect(Unit) {
+        while (true) {
+            questionsViewModel.refreshTodayQuestion()
+            delay(5000L)
+        }
+    }
 
     Scaffold(
         topBar = {

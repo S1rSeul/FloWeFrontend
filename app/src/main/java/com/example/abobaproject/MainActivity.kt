@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                     composable(Screen.Auth.route) {
                         AuthScreen(
                             onAuthSuccess = {
+                                sharedQuestionsViewModel.reset()
                                 navController.navigate(Screen.Routing.route) {
                                     popUpTo(Screen.Auth.route) { inclusive = true }
                                 }
@@ -138,8 +139,8 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate(Screen.QrScanner.route)
                             },
                             onLogoutClick = {
-                                sharedQuestionsViewModel.reset()
                                 spaceViewModel.logout {
+                                    sharedQuestionsViewModel.reset()
                                     navController.navigate(Screen.Auth.route) {
                                         popUpTo(0) { inclusive = true }
                                     }
@@ -164,8 +165,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onLogoutClick = {
-                                sharedQuestionsViewModel.reset()
                                 spaceViewModel.logout {
+                                    sharedQuestionsViewModel.reset()
                                     navController.navigate(Screen.Auth.route) { popUpTo(0) { inclusive = true } }
                                 }
                             }
@@ -195,8 +196,8 @@ class MainActivity : ComponentActivity() {
                             onCreateTaskClick = { navController.navigate(Screen.CreateTask.route) },
                             onTaskClick = { taskId -> navController.navigate(Screen.TaskDetail.createRoute(taskId)) },
                             onLogoutClick = {
-                                sharedQuestionsViewModel.reset()
                                 spaceViewModel.logout {
+                                    sharedQuestionsViewModel.reset()
                                     navController.navigate(Screen.Auth.route) {
                                         popUpTo(0) { inclusive = true }
                                     }
@@ -260,6 +261,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onLogoutClick = {
                                 spaceViewModel.logout {
+                                    sharedQuestionsViewModel.reset()
                                     navController.navigate(Screen.Auth.route) {
                                         popUpTo(0) { inclusive = true }
                                     }

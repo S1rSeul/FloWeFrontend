@@ -14,12 +14,15 @@ import com.example.abobaproject.data.model.DailyQuestionResponseDto
 import com.example.abobaproject.data.model.QuestionStatus
 import com.example.abobaproject.data.model.toDomain
 import com.example.abobaproject.data.remote.NetworkModule
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 class QuestionsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val api = NetworkModule.provideApiService(application)
+
+    private var sessionVersion = 0L
 
     var todayQuestion by mutableStateOf<DailyQuestion?>(null)
         private set
@@ -39,23 +42,29 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
     private var historyPageIndex = 0
     private var todayQuestionLocalDate: String? = null
 
-    init {
-        refreshTodayQuestion()
-    }
+    private var todayJob: Job? = null
+    private var historyJob: Job? = null
+    private var submitJob: Job? = null
 
-    /** Загрузка только вопроса дня с защитой от «прыгающего» вопроса при баге бэкенда */
     fun refreshTodayQuestion() {
-        viewModelScope.launch {
+        val version = sessionVersion
+        todayJob?.cancel()
+        todayJob = viewModelScope.launch {
             isLoading = true
             errorMessage = null
             try {
                 val dto = api.getTodayQuestion()
+                if (version != sessionVersion) return@launch
                 applyTodayDto(dto)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("QuestionsViewModel", "getTodayQuestion: ${e.message}", e)
-                errorMessage = "Не удалось загрузить вопрос дня"
+                if (version == sessionVersion) {
+                    errorMessage = "Не удалось загрузить вопрос дня"
+                }
             } finally {
-                isLoading = false
+                if (version == sessionVersion) isLoading = false
             }
         }
     }
@@ -88,7 +97,12 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
     private fun mergeAnswers(base: DailyQuestion, incoming: DailyQuestion): DailyQuestion {
         val my = incoming.myAnswer ?: base.myAnswer
         val partner = incoming.partnerAnswer ?: base.partnerAnswer
-        val partnerAnswered = partner != null || incoming.status == QuestionStatus.REVEALED
+
+        val partnerAnswered = incoming.isPartnerAnswered ||
+                partner != null ||
+                base.isPartnerAnswered ||
+                incoming.status == QuestionStatus.REVEALED ||
+                base.status == QuestionStatus.REVEALED
 
         val status = when {
             !my.isNullOrBlank() && partnerAnswered -> QuestionStatus.REVEALED
@@ -100,13 +114,14 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
         return base.copy(
             myAnswer = my,
             partnerAnswer = safePartner,
-            status = status
+            status = status,
+            isPartnerAnswered = partnerAnswered
         )
     }
 
-    /** История вопросов — не трогает todayQuestion */
     fun refreshHistory() {
-        viewModelScope.launch {
+        historyJob?.cancel()
+        historyJob = viewModelScope.launch {
             isHistoryLoading = true
             errorMessage = null
             try {
@@ -126,7 +141,7 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun loadMoreHistory() {
         if (isHistoryLoading || !hasMoreHistory) return
-        viewModelScope.launch {
+        historyJob = viewModelScope.launch {
             isHistoryLoading = true
             try {
                 val nextPage = historyPageIndex + 1
@@ -161,46 +176,50 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
 
-        val optimisticStatus = if (current.partnerAnswer != null || current.status == QuestionStatus.REVEALED) {
-            QuestionStatus.REVEALED
-        } else {
-            QuestionStatus.WAITING_PARTNER
-        }
-        val optimistic = current.copy(myAnswer = trimmed, status = optimisticStatus)
+        val optimistic = current.copy(
+            myAnswer = trimmed,
+            status = QuestionStatus.WAITING_PARTNER,
+            isPartnerAnswered = current.isPartnerAnswered
+        )
         todayQuestion = optimistic
 
-        viewModelScope.launch {
+        submitJob?.cancel()
+        submitJob = viewModelScope.launch {
             try {
                 val response = api.answerTodayQuestion(AnswerQuestionRequestDto(trimmed))
                 val updated = response.toDomain()
 
-                val sameQuestion = updated.id == optimistic.id || updated.questionText == optimistic.questionText
+                val sameQuestion = updated.id == optimistic.id ||
+                        updated.questionText == optimistic.questionText
+
                 todayQuestion = if (sameQuestion) {
-                    optimistic.copy(
-                        myAnswer = updated.myAnswer ?: trimmed,
-                        partnerAnswer = if (updated.status == QuestionStatus.REVEALED) updated.partnerAnswer else optimistic.partnerAnswer,
-                        status = when {
-                            !(updated.myAnswer ?: trimmed).isNullOrBlank() &&
-                                    (updated.partnerAnswer != null || updated.status == QuestionStatus.REVEALED) -> QuestionStatus.REVEALED
-                            else -> QuestionStatus.WAITING_PARTNER
-                        }
+                    updated.copy(
+                        id = optimistic.id,
+                        date = optimistic.date.ifBlank { updated.date },
+                        questionText = optimistic.questionText.ifBlank { updated.questionText },
+                        myAnswer = updated.myAnswer ?: trimmed
                     )
                 } else {
                     Log.w("QuestionsViewModel", "POST answer вернул другой вопрос: id=${updated.id}, оставляем локальный ответ")
-                    optimistic
+                    optimistic.copy(
+                        isPartnerAnswered = optimistic.isPartnerAnswered || current.isPartnerAnswered
+                    )
                 }
 
                 errorMessage = null
                 onSuccess()
-
             } catch (e: Exception) {
                 Log.e("QuestionsViewModel", "answerTodayQuestion: ${e.message}", e)
+                var serverMessage: String? = null
                 if (e is retrofit2.HttpException) {
-                    val body = e.response()?.errorBody()?.string()
-                    Log.e("QuestionsViewModel", "HTTP ${e.code()} body=$body", e)
+                    val rawBody = e.response()?.errorBody()?.string()
+                    Log.e("QuestionsViewModel", "HTTP ${e.code()} body=$rawBody", e)
+                    serverMessage = try {
+                        rawBody?.let { org.json.JSONObject(it).optString("message").takeIf { m -> m.isNotBlank() } }
+                    } catch (_: Exception) { null }
                 }
-                todayQuestion = current // откат
-                val msg = "Не удалось отправить ответ: ${e.message ?: "ошибка сети"}"
+                todayQuestion = current
+                val msg = serverMessage ?: "Не удалось отправить ответ: ${e.message ?: "ошибка сети"}"
                 errorMessage = msg
                 onError(msg)
             }
@@ -216,16 +235,26 @@ class QuestionsViewModel(application: Application) : AndroidViewModel(applicatio
         return id == otherId || (questionId != null && questionId == otherId)
     }
 
-    fun clearError() {
-        errorMessage = null
-    }
-
     fun reset() {
+        sessionVersion++
+        todayJob?.cancel()
+        historyJob?.cancel()
+        submitJob?.cancel()
+        todayJob = null
+        historyJob = null
+        submitJob = null
+
         todayQuestion = null
         todayQuestionLocalDate = null
         _archiveQuestions.clear()
         historyPageIndex = 0
         hasMoreHistory = false
+        errorMessage = null
+        isLoading = false
+        isHistoryLoading = false
+    }
+
+    fun clearError() {
         errorMessage = null
     }
 

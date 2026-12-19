@@ -171,14 +171,23 @@ fun ArchiveQuestionCard(
     question: DailyQuestion,
     onClick: () -> Unit
 ) {
-    val (statusLabel, statusBg, statusTextColor) = when (question.status) {
-        QuestionStatus.REVEALED -> Triple("Раскрыто 🎉", Color(0xFFE8F5E9), Color(0xFF2E7D32))
-        QuestionStatus.WAITING_PARTNER -> Triple("Ожидание ⏳", Color(0xFFFFF3E0), Color(0xFFE65100))
-        QuestionStatus.NOT_ANSWERED -> Triple(
-            "Не отвечено",
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    // Выбираем бейдж статуса
+    val (statusLabel, statusBg, statusTextColor) = when {
+        question.status == QuestionStatus.REVEALED ->
+            Triple("Раскрыто 🎉", Color(0xFFE8F5E9), Color(0xFF2E7D32))
+
+        question.status == QuestionStatus.WAITING_PARTNER ->
+            Triple("Ожидание ⏳", Color(0xFFFFF3E0), Color(0xFFE65100))
+
+        question.isPartnerAnswered ->
+            Triple("Партнёр ответил", Color(0xFFE3F2FD), Color(0xFF1565C0))
+
+        else ->
+            Triple(
+                "Не отвечено",
+                MaterialTheme.colorScheme.surface,
+                MaterialTheme.colorScheme.onSurfaceVariant
+            )
     }
 
     Card(
@@ -239,7 +248,11 @@ private fun ArchiveAnswersBlock(question: DailyQuestion) {
             color = MaterialTheme.colorScheme.surface
         ) {
             Text(
-                text = "Ответов пока нет",
+                text = if (question.isPartnerAnswered) {
+                    "Партнёр ответил — ответьте, чтобы увидеть"
+                } else {
+                    "Ответов пока нет"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

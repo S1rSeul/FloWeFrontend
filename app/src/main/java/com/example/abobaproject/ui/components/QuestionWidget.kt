@@ -90,7 +90,11 @@ fun QuestionWidget(
                 when (question.status) {
                     QuestionStatus.NOT_ANSWERED -> {
                         Text(
-                            text = "Ответов пока нет — ответь первым(ой)",
+                            text = if (question.isPartnerAnswered) {
+                                "Партнёр уже ответил — твой ход! Ответь, чтобы увидеть его ответ."
+                            } else {
+                                "Ответов пока нет — ответь первым(ой)"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
                         )
@@ -100,7 +104,7 @@ fun QuestionWidget(
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
-                            Text("Ответить на вопрос")
+                            Text(if (question.isPartnerAnswered) "Ответить и увидеть" else "Ответить на вопрос")
                         }
                     }
                     QuestionStatus.WAITING_PARTNER -> {

@@ -74,7 +74,7 @@ fun QuestionDetailScreen(
     val isToday = today != null && (today.id == question.id || today.questionId == question.id)
 
     LaunchedEffect(question.status, isToday) {
-        if (isToday && question.status == QuestionStatus.WAITING_PARTNER) {
+        if (isToday && question.status != QuestionStatus.REVEALED) {
             while (true) {
                 questionsViewModel.refreshTodayQuestion()
                 delay(2000L)
@@ -146,7 +146,11 @@ fun QuestionDetailScreen(
 
                         if (isToday) {
                             Text(
-                                text = "Напишите свой ответ — партнёр увидит его только после того, как ответит сам(а).",
+                                text = if (question.isPartnerAnswered) {
+                                    "Партнёр уже ответил. Ответь, чтобы увидеть его ответ."
+                                } else {
+                                    "Напишите свой ответ — партнёр увидит его только после того, как ответит сам(а)."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.outline
                             )

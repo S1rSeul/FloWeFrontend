@@ -1,5 +1,6 @@
 package com.example.abobaproject.data.model
 
+import com.google.gson.annotations.SerializedName
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -17,7 +18,8 @@ data class DailyQuestion(
     val myAnswer: String? = null,
     val partnerAnswer: String? = null,
     val status: QuestionStatus = QuestionStatus.NOT_ANSWERED,
-    val questionId: String? = null
+    val questionId: String? = null,
+    val isPartnerAnswered: Boolean = false
 )
 
 data class SubmitAnswerRequest(
@@ -35,7 +37,7 @@ data class DailyQuestionResponseDto(
     val category: String? = null,
     val assignedDate: String? = null,
     val myAnswer: String? = null,
-    val isPartnerAnswered: Boolean = false,
+    @SerializedName("isPartnerAnswered") val isPartnerAnswered: Boolean = false,
     val partnerAnswer: String? = null
 )
 
@@ -67,7 +69,8 @@ fun DailyQuestionResponseDto.toDomain(): DailyQuestion {
         myAnswer = my,
         partnerAnswer = safePartner,
         status = status,
-        questionId = questionId
+        questionId = questionId,
+        isPartnerAnswered = partnerAnswered
     )
 }
 

@@ -68,12 +68,11 @@ fun QuestionRevealScreen(
     }
 
     val isRevealed = question.status == QuestionStatus.REVEALED
-
     val today = questionsViewModel.todayQuestion
     val isToday = today != null && (today.id == question.id || today.questionId == question.id)
 
     LaunchedEffect(question.status, isToday) {
-        if (isToday && question.status == QuestionStatus.WAITING_PARTNER) {
+        if (isToday && question.status != QuestionStatus.REVEALED) {
             while (true) {
                 questionsViewModel.refreshTodayQuestion()
                 delay(2000L)
@@ -215,7 +214,11 @@ fun QuestionRevealScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Ожидание ответа вашей второй половинки... ⏳",
+                            text = if (question.isPartnerAnswered) {
+                                "Партнёр уже ответил! Ответь на вопрос, чтобы открыть его ответ."
+                            } else {
+                                "Ожидание ответа вашей второй половинки... ⏳"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.outline
                         )
